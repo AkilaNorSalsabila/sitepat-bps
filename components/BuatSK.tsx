@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { Pegawai, formatTanggal, formatBulan } from '@/lib/kgb';
 import {
   FormSk, KEPALA_BAWAAN, Kepala, Rancangan, SkKgb, angka, mkBaru, mkBaruBulan, mkBulan, mkLama, nomorLengkap,
-  rancangSk, rupiah, siapkanTtd, susunPangkatJabatan, titikRibuan, unduhSk,
+  cetakSk, rancangSk, rupiah, siapkanTtd, susunPangkatJabatan, titikRibuan, unduhSk,
 } from '@/lib/sk';
 import { btnGhost, btnPrimary } from '@/components/ui';
 
@@ -49,7 +49,7 @@ export default function BuatSK({
   const [rancangan, setRancangan] = useState<Rancangan | null>(null);
   const [f, setF] = useState<FormSk | null>(null);
   const [kunciLama, setKunciLama] = useState(true); // data lama otomatis: terkunci sampai tombol Ubah ditekan
-  const [simpan, setSimpan] = useState<null | 'unduh'>(null);
+  const [simpan, setSimpan] = useState<null | 'unduh' | 'cetak'>(null);
   const [perbaruiJabatan, setPerbaruiJabatan] = useState(true);
   const [kepalaTersimpan, setKepalaTersimpan] = useState<Kepala>(KEPALA_BAWAAN);
   const [jadikanBawaan, setJadikanBawaan] = useState(true);
@@ -138,12 +138,12 @@ export default function BuatSK({
     return null;
   }
 
-  async function simpanLalu() {
+  async function simpanLalu(mode: 'unduh' | 'cetak') {
     if (!f || !hitung) return;
     const pesan = periksa();
     if (pesan) return setGalat(pesan);
     setGalat(null);
-    setSimpan('unduh');
+    setSimpan(mode);
     try {
       const { error } = await supabase.from('sk_kgb').upsert(
         {
@@ -203,7 +203,19 @@ export default function BuatSK({
         kepalaNip: f.kepalaNip.replace(/\s/g, ''),
         ttd: pakaiTtd && ttdAktif ? ttd : null,
       };
-      await unduhSk(isi);
+      let catatan: string | null = null;
+      if (mode === 'cetak') {
+        try {
+          await cetakSk(isi);
+        } catch {
+          // Cetak langsung gagal: SK sudah tersimpan, jadi unduh saja agar bisa dicetak dari Word
+          await unduhSk(isi);
+          catatan = 'Cetak langsung gagal, jadi file Word diunduh. Buka file itu lalu cetak dari Word (Ctrl+P).';
+        }
+      } else {
+        await unduhSk(isi);
+      }
+      if (catatan) window.alert(catatan);
       onSaved();
     } catch (e) {
       setGalat(e instanceof Error ? e.message : 'Terjadi kesalahan.');
@@ -386,7 +398,7 @@ export default function BuatSK({
           />
           <label className={`flex items-center gap-2 text-xs ${ttdAktif ? 'text-slate-700' : 'text-slate-400'}`}>
             <input type="checkbox" checked={pakaiTtd && ttdAktif} disabled={!ttdAktif} onChange={(e) => setPakaiTtd(e.target.checked)} />
-            Bubuhkan tanda tangan digital pada SK ini
+            Bubuhkan tanda tangan digital pada SK ini (unduh dan cetak)
           </label>
           <p className="text-[11px] text-slate-400">
             Ini gambar tanda tangan, bukan tanda tangan elektronik tersertifikasi. Pastikan kantor menerimanya. Latar putih gambar dihapus otomatis.
@@ -410,8 +422,11 @@ export default function BuatSK({
         <button type="button" className={btnGhost} onClick={onClose} disabled={!!simpan}>
           Batal
         </button>
-        <button type="button" className={btnPrimary} onClick={() => simpanLalu()} disabled={!!simpan}>
-          {simpan ? 'Menyimpan...' : 'Simpan & unduh (.docx)'}
+        <button type="button" className={btnGhost} onClick={() => simpanLalu('unduh')} disabled={!!simpan}>
+          {simpan === 'unduh' ? 'Menyimpan...' : 'Simpan & unduh (.docx)'}
+        </button>
+        <button type="button" className={btnPrimary} onClick={() => simpanLalu('cetak')} disabled={!!simpan}>
+          {simpan === 'cetak' ? 'Menyiapkan...' : 'Simpan & cetak'}
         </button>
       </div>
     </div>

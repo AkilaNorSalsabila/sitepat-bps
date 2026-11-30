@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { AuthShell, AuthAlert, SubmitButton } from "@/components/AuthShell";
+import PasswordInput from "@/components/PasswordInput";
 
 export default function ResetPasswordPage() {
   const router = useRouter();
@@ -54,48 +56,37 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
-      <form
-        onSubmit={handleSubmit}
-        className="w-full max-w-sm space-y-4 rounded-xl border p-6 shadow-sm"
-      >
-        <h1 className="text-xl font-semibold">Reset Password</h1>
-
+    <AuthShell title="Reset password" subtitle="Buat password baru untuk akun Anda.">
+      <form onSubmit={handleSubmit} className="space-y-4 w-full">
         {!siap && (
-          <p className="text-sm text-gray-500">
-            Memeriksa tautan reset... Jika tidak berhasil, minta tautan baru
-            lewat halaman Lupa Password.
-          </p>
+          <AuthAlert type="info">
+            Memeriksa tautan reset... Jika tidak berhasil, minta tautan baru lewat halaman Lupa Password.
+          </AuthAlert>
         )}
+        {error && <AuthAlert type="error">{error}</AuthAlert>}
+        {pesan && <AuthAlert type="success">{pesan}</AuthAlert>}
 
-        <input
-          type="password"
-          placeholder="Password baru"
+        <PasswordInput
+          id="password"
+          label="Password baru"
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className="w-full rounded-md border px-3 py-2"
-          required
+          onChange={setPassword}
+          autoComplete="new-password"
+          disabled={loading}
         />
-        <input
-          type="password"
-          placeholder="Konfirmasi password baru"
+        <PasswordInput
+          id="konfirmasi"
+          label="Konfirmasi password baru"
           value={konfirmasi}
-          onChange={(e) => setKonfirmasi(e.target.value)}
-          className="w-full rounded-md border px-3 py-2"
-          required
+          onChange={setKonfirmasi}
+          autoComplete="new-password"
+          disabled={loading}
         />
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        {pesan && <p className="text-sm text-green-600">{pesan}</p>}
-
-        <button
-          type="submit"
-          disabled={loading || !siap}
-          className="w-full rounded-md bg-blue-600 py-2 text-white disabled:opacity-50"
-        >
-          {loading ? "Menyimpan..." : "Simpan Password Baru"}
-        </button>
+        <SubmitButton loading={loading || !siap} loadingText={loading ? "Menyimpan..." : "Menunggu tautan..."}>
+          Simpan password baru
+        </SubmitButton>
       </form>
-    </main>
+    </AuthShell>
   );
 }

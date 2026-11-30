@@ -1,6 +1,6 @@
 // Aturan pembuatan SK KGB: data otomatis dari SK sebelumnya + pengisian template Word.
 import type JSZip from 'jszip';
-import { BULAN, Pegawai, kurangiBulan, tambahTahun } from './kgb';
+import { BULAN, Pegawai, tambahTahun } from './kgb';
 
 export type SkKgb = {
   id: string;
@@ -54,6 +54,9 @@ export function susunPangkatJabatan(jenis: 'pns' | 'p3k', golongan: string | nul
 
 const p2 = (n: number) => String(n).padStart(2, '0');
 
+// Tanggal hari ini (YYYY-MM-DD) menurut WIB, bukan zona waktu perangkat
+export const hariIni = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+
 export const rupiah = (n: number) => `Rp. ${n.toLocaleString('id-ID')},-`;
 
 // "5.399.900" atau "5399900" -> 5399900. Kosong/tidak valid -> 0
@@ -99,7 +102,7 @@ export function rancangSk(p: Pegawai, tmt: string, semua: SkKgb[], kepala: Kepal
   const ada = urut.find((s) => s.tmt_baru === tmt);
   const sebelum = urut.find((s) => s.tmt_baru < tmt);
   const tahun = Number(tmt.slice(0, 4));
-  const tglBawaan = kurangiBulan(tmt, 1); // SK dibuat 1 bulan sebelum TMT, sama seperti template
+  const tglBawaan = hariIni(); // tanggal surat = hari ini (saat tombol Buat SK diklik), masih bisa diubah di form
 
   if (ada) {
     const m = ada.nomor_sk.match(/^(\d+)(.*)$/);
@@ -392,4 +395,44 @@ export async function unduhSk(s: IsiSurat) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+// Cetak langsung: tampilkan SK di bingkai tersembunyi lalu buka dialog cetak browser.
+// Tanpa gambar tanda tangan, kolomnya kosong untuk tanda tangan basah.
+export async function cetakSk(s: IsiSurat) {
+  const blob = await isiTemplateSk(s, s.ttd);
+  const { renderAsync } = await import('docx-preview');
+
+  const bingkai = document.createElement('iframe');
+  bingkai.setAttribute('aria-hidden', 'true');
+  bingkai.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+  document.body.appendChild(bingkai);
+  const doc = bingkai.contentDocument;
+  const jendela = bingkai.contentWindow;
+  if (!doc || !jendela) {
+    bingkai.remove();
+    throw new Error('Browser tidak bisa membuka dialog cetak.');
+  }
+  doc.open();
+  doc.write(
+    '<!doctype html><html><head><meta charset="utf-8"><title>SK KGB</title><style>' +
+      '@page{size:A4;margin:0}html,body{margin:0;padding:0;background:#fff}' +
+      '.docx-wrapper{background:#fff!important;padding:0!important}' +
+      '.docx-wrapper>section.docx{box-shadow:none!important;margin:0!important}' +
+      '</style></head><body><div id="isi"></div></body></html>'
+  );
+  doc.close();
+
+  try {
+    await renderAsync(blob, doc.getElementById('isi') as HTMLElement, undefined, {
+      inWrapper: true,
+      breakPages: true,
+      useBase64URL: true,
+    });
+    await new Promise((r) => setTimeout(r, 400)); // beri waktu gambar kop selesai dimuat
+    jendela.focus();
+    jendela.print();
+  } finally {
+    setTimeout(() => bingkai.remove(), 60000);
+  }
 }
