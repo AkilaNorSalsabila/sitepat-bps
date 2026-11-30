@@ -110,9 +110,17 @@ export function kurangiBulan(iso: string, n = 1): string {
   return `${ty}-${pad(tm + 1)}-${pad(Math.min(d, hariTerakhir))}`;
 }
 
-// Aturan mentor: SK KGB mulai diurus 1 bulan sebelum jatuh tempo.
-// Contoh: KGB 5 November 2026 -> mulai diurus 5 Oktober 2026.
-export const mulaiPengurusan = (kgb: string) => kurangiBulan(kgb, 1);
+// Kurangi n hari dari tanggal ISO (YYYY-MM-DD)
+export function kurangiHari(iso: string, n: number): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d - n)).toISOString().slice(0, 10);
+}
+
+// SK KGB mulai diurus 1,5 bulan (1 bulan 15 hari) sebelum jatuh tempo.
+// Contoh: KGB 5 November 2026 -> mulai diurus 20 September 2026.
+export const MASA_PENGURUSAN_BULAN = 1;
+export const MASA_PENGURUSAN_HARI = 15;
+export const mulaiPengurusan = (kgb: string) => kurangiHari(kurangiBulan(kgb, MASA_PENGURUSAN_BULAN), MASA_PENGURUSAN_HARI);
 
 // Sudah masuk masa pengurusan (termasuk yang sudah lewat jatuh tempo)?
 export const dalamMasaPengurusan = (kgb: string | null, hariIni = hariIniWIB()) =>

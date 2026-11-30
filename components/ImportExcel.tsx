@@ -88,6 +88,13 @@ export default function ImportExcel({ onClose, onDone }: { onClose: () => void; 
             </AuthAlert>
           )}
 
+          {bermasalah > 0 && (
+            <AuthAlert type="error">
+            {bermasalah} baris bermasalah (merah di tabel) tidak akan diimpor. Perbaiki di Excel lalu pilih file lagi, atau lanjutkan dan tambahkan
+            pegawai itu manual lewat tombol Tambah pegawai.
+            </AuthAlert>
+          )}
+
           <div className="overflow-auto max-h-72 border border-slate-200 rounded-lg">
             <table className="w-full text-xs">
               <thead className="bg-slate-50 text-slate-600 sticky top-0">

@@ -245,7 +245,7 @@ export default function RingkasanPage() {
         <KartuStat
           href="/dashboard/pegawai?tampil=segera"
           label="Perlu diproses"
-          keterangan="Masa pengurusan 1 bulan"
+          keterangan="Masa pengurusan 1,5 bulan"
           nilai={perluProses.length}
           nada="kuning"
           ikon={IKON.kalender}

@@ -10,12 +10,13 @@ import { IKON, Icon } from '@/components/ui';
 import '@/components/auth-theme.css';
 
 const NAV = [
-  { href: '/dashboard', label: 'Ringkasan', ikon: IKON.beranda },
+  { href: '/dashboard', label: 'Dashboard', ikon: IKON.beranda },
   { href: '/dashboard/pegawai', label: 'Data pegawai', ikon: IKON.pegawai },
   { href: '/dashboard/kalender', label: 'Kalender', ikon: IKON.kalender },
   { href: '/dashboard/notifikasi', label: 'Notifikasi', ikon: IKON.notifikasi },
   { href: '/dashboard/akun', label: 'Akun admin', ikon: IKON.akun },
 ];
+
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();

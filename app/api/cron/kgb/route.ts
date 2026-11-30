@@ -8,7 +8,7 @@ import { dalamMasaPengurusan, formatTanggal, hariIniWIB, selisihHari } from '@/l
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-// Pengingat aktif mulai 1 bulan sebelum KGB (lihat mulaiPengurusan di lib/kgb.ts), dikirim pada jam-jam JADWAL_JAM (WIB) setiap hari,
+// Pengingat aktif mulai 1,5 bulan sebelum KGB (lihat mulaiPengurusan di lib/kgb.ts), dikirim pada jam-jam JADWAL_JAM (WIB) setiap hari,
 // sampai admin menekan "Tandai selesai" (jadwal pindah 2 tahun ke depan, pengingat berhenti).
 const JADWAL_JAM = [8, 9, 11, 15];
 
@@ -72,7 +72,7 @@ export async function GET(req: Request) {
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  // Semua pegawai yang sedang dalam masa pengurusan (sudah 1 bulan sebelum KGB, atau terlambat)
+  // Semua pegawai yang sedang dalam masa pengurusan (sudah 1,5 bulan sebelum KGB, atau terlambat)
   const daftar: Item[] = [];
   for (const p of pegawai ?? []) {
     const kgb = p.kgb_berikutnya as string;

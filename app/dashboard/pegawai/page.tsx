@@ -1,20 +1,20 @@
 'use client';
 
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { Pegawai, dalamMasaPengurusan, formatTanggal, mulaiPengurusan, statusKgb, tambahTahun } from '@/lib/kgb';
 import { Avatar, Badge, ConfirmDialog, IKON, Icon, IconButton, Modal, btnGhost, btnPrimary } from '@/components/ui';
 import PegawaiForm from '@/components/PegawaiForm';
 import ImportExcel from '@/components/ImportExcel';
+import BuatSK from '@/components/BuatSK';
 
 type Riwayat = { id: number; pegawai_id: string; tanggal_kgb: string; diproses_at: string };
 type FilterStatus = 'semua' | 'segera' | 'aman';
 
-const GRID_JADWAL = 'lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_minmax(0,1.5fr)_minmax(0,0.9fr)_168px]';
+const GRID_JADWAL = 'lg:grid-cols-[minmax(0,2.4fr)_minmax(0,1.4fr)_minmax(0,1.4fr)_244px]';
 const GRID_SELESAI = 'lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_minmax(0,1.3fr)_minmax(0,1.3fr)]';
 const PILIHAN_HALAMAN = [10, 20, 50];
-const TAHUN_INI = Number(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }).slice(0, 4));
 
 const AKSEN: Record<string, string> = {
   merah: 'border-l-red-500',
@@ -37,118 +37,123 @@ function Label({ children }: { children: React.ReactNode }) {
   return <span className="lg:hidden block text-[11px] font-semibold uppercase tracking-wide text-slate-400 mb-0.5">{children}</span>;
 }
 
-function Centang({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={value}
-      onClick={() => onChange(!value)}
-      className={`inline-flex items-center gap-2 text-xs font-semibold px-3.5 py-2.5 rounded-xl ring-1 ring-inset transition ${
-        value ? 'bg-sky-50 text-[var(--st-accent)] ring-sky-300' : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50'
-      }`}
-    >
-      <span
-        className={`relative w-7 h-4 rounded-full transition ${value ? 'bg-[var(--st-accent)]' : 'bg-slate-300'}`}
-        aria-hidden
-      >
-        <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all ${value ? 'left-3.5' : 'left-0.5'}`} />
-      </span>
-      {label}
-    </button>
-  );
-}
-
-function ChipTahun({
+function PilihTahun({
   hitung,
   nilai,
   onPilih,
-  dari,
-  sampai,
 }: {
   hitung: Map<string, number>;
   nilai: string;
   onPilih: (t: string) => void;
-  dari: number; // tahun pertama yang jadi chip
-  sampai: number; // tahun terakhir yang jadi chip
 }) {
-  const semuaTahun = [...hitung.keys()].sort();
-  if (semuaTahun.length === 0) return null;
-
-  const utama = semuaTahun.filter((t) => Number(t) >= dari && Number(t) <= sampai);
-  const lain = semuaTahun.filter((t) => !utama.includes(t)).sort().reverse();
-  const jmlLain = lain.reduce((a, t) => a + (hitung.get(t) ?? 0), 0);
-  const lainAktif = lain.includes(nilai);
-
-  const gaya = (aktif: boolean) =>
-    `text-xs font-semibold px-3.5 py-2 rounded-full ring-1 ring-inset transition ${
-      aktif ? 'bg-[var(--st-navy)] text-white ring-[var(--st-navy)]' : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50'
-    }`;
-
+  const tahun = [...hitung.keys()].sort();
+  if (tahun.length === 0) return null;
   return (
-    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Saring menurut tahun">
-      <span className="text-xs font-semibold text-slate-500 mr-1">Tahun KGB</span>
-      {['semua', ...utama].map((t) => (
-        <button key={t} type="button" onClick={() => onPilih(t)} aria-pressed={nilai === t} className={gaya(nilai === t)}>
-          {t === 'semua' ? 'Semua' : t}
-          {t !== 'semua' && <span className={`ml-1.5 ${nilai === t ? 'text-sky-200' : 'text-slate-400'}`}>{hitung.get(t)}</span>}
-        </button>
-      ))}
-
-      {(
-        <span className="relative inline-flex items-center">
-          <select
-            aria-label="Tahun lainnya"
-            disabled={lain.length === 0}
-            title={lain.length === 0 ? 'Semua tahun sudah tampil sebagai chip' : undefined}
-            value={lainAktif ? nilai : ''}
-            onChange={(e) => e.target.value && onPilih(e.target.value)}
-            className={`appearance-none cursor-pointer pr-8 focus:outline-none focus:ring-2 focus:ring-[var(--st-sky)] disabled:opacity-60 disabled:cursor-not-allowed ${gaya(lainAktif)}`}
-          >
-            <option value="" className="text-slate-800 bg-white">
-              {lain.length === 0 ? 'Tahun lain (tidak ada)' : `Tahun lain (${jmlLain})`}
-            </option>
-            {lain.map((t) => (
-              <option key={t} value={t} className="text-slate-800 bg-white">
-                {t} ({hitung.get(t)})
-              </option>
-            ))}
-          </select>
-          <span className={`pointer-events-none absolute right-3 text-[10px] ${lainAktif ? 'text-white' : 'text-slate-400'}`}>▾</span>
-        </span>
-      )}
-    </div>
+    <label className="inline-flex items-center gap-2 text-sm text-slate-600">
+      <span className="hidden sm:inline">Tahun KGB</span>
+      <select
+        value={nilai}
+        onChange={(e) => onPilih(e.target.value)}
+        aria-label="Saring menurut tahun KGB"
+        className="rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 pl-3 pr-8 py-2.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--st-sky)] focus:border-transparent"
+      >
+        <option value="semua">Semua tahun</option>
+        {tahun.map((t) => (
+          <option key={t} value={t}>
+            {t} ({hitung.get(t)})
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
-function KartuStatus({
+const WARNA_PILL = {
+  abu: { aktif: 'bg-[var(--st-navy)] text-white ring-[var(--st-navy)]', titik: 'bg-slate-400' },
+  kuning: { aktif: 'bg-amber-500 text-white ring-amber-500', titik: 'bg-amber-400' },
+  hijau: { aktif: 'bg-emerald-600 text-white ring-emerald-600', titik: 'bg-emerald-400' },
+};
+
+function PillStatus({
   label,
   jumlah,
   aktif,
-  warna,
+  nada,
   onClick,
 }: {
   label: string;
   jumlah: number;
   aktif: boolean;
-  warna: string;
+  nada: keyof typeof WARNA_PILL;
   onClick: () => void;
 }) {
+  const w = WARNA_PILL[nada];
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={aktif}
-      className={`text-left rounded-2xl px-4 py-3 ring-1 ring-inset transition flex items-center gap-3 ${
-        aktif ? 'bg-white ring-[var(--st-navy)] shadow-sm' : 'bg-white/70 ring-slate-200 hover:bg-white hover:ring-slate-300'
+      className={`inline-flex items-center gap-2 text-sm font-semibold pl-3 pr-3.5 py-2 rounded-full ring-1 ring-inset transition ${
+        aktif ? w.aktif : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50'
       }`}
     >
-      <span className={`w-2.5 h-9 rounded-full ${warna}`} />
-      <span>
-        <span className="block text-2xl font-bold text-slate-900 tabular-nums leading-none">{jumlah}</span>
-        <span className="block text-xs font-semibold text-slate-500 mt-1">{label}</span>
-      </span>
+      {!aktif && <span className={`w-2 h-2 rounded-full ${w.titik}`} />}
+      {label}
+      <span className={`tabular-nums ${aktif ? 'text-white/80' : 'text-slate-400'}`}>{jumlah}</span>
     </button>
+  );
+}
+
+// Menu "⋯" di setiap baris: aksi yang jarang dipakai (Ubah, Hapus) disimpan di sini agar baris tidak penuh tombol.
+function MenuBaris({ onUbah, onHapus }: { onUbah: () => void; onHapus: () => void }) {
+  const [buka, setBuka] = useState(false);
+  const kotak = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!buka) return;
+    const klikLuar = (e: MouseEvent) => {
+      if (kotak.current && !kotak.current.contains(e.target as Node)) setBuka(false);
+    };
+    const tekanEsc = (e: KeyboardEvent) => e.key === 'Escape' && setBuka(false);
+    document.addEventListener('mousedown', klikLuar);
+    document.addEventListener('keydown', tekanEsc);
+    return () => {
+      document.removeEventListener('mousedown', klikLuar);
+      document.removeEventListener('keydown', tekanEsc);
+    };
+  }, [buka]);
+
+  const item = 'w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-left transition';
+  return (
+    <div ref={kotak} className="relative">
+      <IconButton d={IKON.titikTiga} label="Menu lainnya" onClick={() => setBuka((v) => !v)} />
+      {buka && (
+        <div role="menu" className="absolute right-0 top-full mt-1 z-20 w-44 rounded-xl bg-white ring-1 ring-slate-200 shadow-lg shadow-slate-900/10 p-1">
+          <button
+            type="button"
+            role="menuitem"
+            className={`${item} text-slate-700 hover:bg-slate-50`}
+            onClick={() => {
+              setBuka(false);
+              onUbah();
+            }}
+          >
+            <Icon d={IKON.ubah} className="w-4 h-4 text-slate-400" /> Ubah data
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className={`${item} text-red-600 hover:bg-red-50`}
+            onClick={() => {
+              setBuka(false);
+              onHapus();
+            }}
+          >
+            <Icon d={IKON.hapus} className="w-4 h-4" /> Hapus
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -206,7 +211,7 @@ function Paginasi({
   };
 
   return (
-    <div className="px-5 py-4 border-t border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+    <div className="px-5 py-4 border-t border-slate-100 bg-slate-50/60 rounded-b-2xl flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-500">
         <span>
           Menampilkan <b className="text-slate-700">{dari}–{sampai}</b> dari <b className="text-slate-700">{total}</b> {satuan}
@@ -294,6 +299,7 @@ function DaftarPegawai() {
   const [selesai, setSelesai] = useState<Pegawai | null>(null);
   const [hapus, setHapus] = useState<Pegawai | null>(null);
   const [proses, setProses] = useState(false);
+  const [sk, setSk] = useState<Pegawai | null>(null);
   const [galatDialog, setGalatDialog] = useState('');
 
   const muatUlang = () => setTick((t) => t + 1);
@@ -427,7 +433,13 @@ function DaftarPegawai() {
         <div className="mr-auto">
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Data pegawai</h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            {memuat ? 'Memuat data...' : tab === 'jadwal' ? `${jumlah} pegawai ditampilkan` : `${jumlah} catatan KGB selesai`}
+            {memuat
+              ? 'Memuat data...'
+              : tab === 'jadwal'
+                ? jmlSegera > 0
+                  ? `${jmlSegera} pegawai perlu diproses KGB-nya sekarang`
+                  : 'Semua KGB masih aman, belum ada yang perlu diproses'
+                : `${jumlah} catatan KGB selesai`}
           </p>
         </div>
         <button className={btnGhost} onClick={() => setImpor(true)}>
@@ -438,8 +450,8 @@ function DaftarPegawai() {
         </button>
       </div>
 
-      {/* Pilihan tampilan */}
-      <div className="inline-flex p-1 rounded-xl bg-slate-100" role="tablist">
+      {/* Tab */}
+      <div className="flex gap-6 border-b border-slate-200" role="tablist">
         {(
           [
             ['jadwal', 'Jadwal KGB'],
@@ -451,8 +463,10 @@ function DaftarPegawai() {
             role="tab"
             aria-selected={tab === k}
             onClick={() => setTab(k)}
-            className={`px-4 py-2 text-sm font-semibold rounded-lg transition ${
-              tab === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+            className={`pb-3 -mb-px text-sm font-semibold border-b-2 transition ${
+              tab === k
+                ? 'border-[var(--st-accent)] text-[var(--st-accent)]'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
             {label}
@@ -460,9 +474,9 @@ function DaftarPegawai() {
         ))}
       </div>
 
-      {/* Pencarian */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:w-80">
+      {/* Pencarian dan penyaring, semua dalam satu baris */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
+        <div className="relative w-full sm:w-72">
           <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
             <Icon d={IKON.cari} className="w-[18px] h-[18px]" />
           </span>
@@ -483,58 +497,62 @@ function DaftarPegawai() {
             </button>
           )}
         </div>
-        {tab === 'jadwal' && <Centang label="Tampilkan non-aktif" value={semua} onChange={setSemua} />}
-        {tab === 'jadwal' && adaFilter && (
-          <button type="button" onClick={resetFilter} className="text-xs font-semibold text-[var(--st-link)] hover:underline px-2 py-2">
-            Reset filter
-          </button>
+
+        {tab === 'jadwal' && (
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Saring menurut status">
+            <PillStatus label="Semua" jumlah={dasarCari.length} aktif={filter === 'semua'} nada="abu" onClick={() => setFilter('semua')} />
+            <PillStatus
+              label="Perlu diproses"
+              jumlah={jmlSegera}
+              aktif={filter === 'segera'}
+              nada="kuning"
+              onClick={() => setFilter(filter === 'segera' ? 'semua' : 'segera')}
+            />
+            <PillStatus
+              label="Aman"
+              jumlah={jmlAman}
+              aktif={filter === 'aman'}
+              nada="hijau"
+              onClick={() => setFilter(filter === 'aman' ? 'semua' : 'aman')}
+            />
+          </div>
         )}
-      </div>
 
-      {/* Filter status (kartu) */}
-      {tab === 'jadwal' && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <KartuStatus
-            label="Semua pegawai"
-            jumlah={dasarCari.length}
-            aktif={filter === 'semua'}
-            warna="bg-slate-300"
-            onClick={() => setFilter('semua')}
-          />
-          <KartuStatus
-            label="Perlu diproses (termasuk terlambat)"
-            jumlah={jmlSegera}
-            aktif={filter === 'segera'}
-            warna="bg-amber-400"
-            onClick={() => setFilter(filter === 'segera' ? 'semua' : 'segera')}
-          />
-          <KartuStatus
-            label="Masih aman"
-            jumlah={jmlAman}
-            aktif={filter === 'aman'}
-            warna="bg-emerald-400"
-            onClick={() => setFilter(filter === 'aman' ? 'semua' : 'aman')}
-          />
+        <div className="sm:ml-auto flex flex-wrap items-center gap-x-4 gap-y-2">
+          {tab === 'jadwal' ? (
+            <PilihTahun hitung={hitungJadwal} nilai={thJadwal} onPilih={setTahunJadwal} />
+          ) : (
+            <PilihTahun hitung={hitungSelesai} nilai={thSelesai} onPilih={setTahunSelesai} />
+          )}
+          {tab === 'jadwal' && (
+            <label className="inline-flex items-center gap-2 text-sm text-slate-600 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={semua}
+                onChange={(e) => setSemua(e.target.checked)}
+                className="w-4 h-4 rounded border-slate-300 accent-[var(--st-accent)]"
+              />
+              Tampilkan non-aktif
+            </label>
+          )}
+          {tab === 'jadwal' && adaFilter && (
+            <button type="button" onClick={resetFilter} className="text-sm font-semibold text-[var(--st-link)] hover:underline">
+              Reset
+            </button>
+          )}
         </div>
-      )}
-
-      {tab === 'jadwal' ? (
-        <ChipTahun hitung={hitungJadwal} nilai={thJadwal} onPilih={setTahunJadwal} dari={TAHUN_INI} sampai={TAHUN_INI + 2} />
-      ) : (
-        <ChipTahun hitung={hitungSelesai} nilai={thSelesai} onPilih={setTahunSelesai} dari={TAHUN_INI - 2} sampai={TAHUN_INI} />
-      )}
+      </div>
 
       {galat && (
         <p className="text-sm text-red-700 bg-red-50 ring-1 ring-inset ring-red-200 rounded-xl px-4 py-3">{galat}</p>
       )}
 
       {tab === 'jadwal' ? (
-        <div className="bg-white rounded-2xl ring-1 ring-slate-200/80 shadow-sm shadow-slate-900/[0.03] overflow-hidden">
-          <div className={`hidden lg:grid ${GRID_JADWAL} gap-4 px-5 py-3 bg-slate-50/80 border-b border-slate-100 text-xs font-semibold text-slate-500`}>
+        <div className="bg-white rounded-2xl ring-1 ring-slate-200/80 shadow-sm shadow-slate-900/[0.03]">
+          <div className={`hidden lg:grid ${GRID_JADWAL} gap-4 px-5 py-3 bg-slate-50/80 border-b border-slate-100 rounded-t-2xl text-xs font-semibold text-slate-500`}>
             <span>Pegawai</span>
             <span>KGB berikutnya</span>
             <span>Status</span>
-            <span>Sumber</span>
             <span className="text-right">Aksi</span>
           </div>
 
@@ -560,6 +578,7 @@ function DaftarPegawai() {
           <ul className="divide-y divide-slate-100">
             {tampil.slice(awal, awal + perHalaman).map((p) => {
               const s = statusKgb(p.kgb_berikutnya);
+              const [labelStatus, ...sisa] = s.label.split(' · ');
               const aktif = p.status === 'aktif';
               return (
                 <li
@@ -583,40 +602,41 @@ function DaftarPegawai() {
                     {aktif && p.kgb_berikutnya && (
                       <p className="text-xs text-slate-500">Mulai urus {formatTanggal(mulaiPengurusan(p.kgb_berikutnya))}</p>
                     )}
+                    {p.sumber !== 'nip' && (
+                      <span className="inline-block mt-1">
+                        <Badge titik={false} tone={p.sumber === 'pengecualian' ? 'kuning' : 'biru'} title={p.alasan ?? undefined}>
+                          {p.sumber === 'pengecualian' ? 'Pengecualian' : 'Diatur manual'}
+                        </Badge>
+                      </span>
+                    )}
                   </div>
 
                   <div>
                     <Label>Status</Label>
-                    {aktif ? <Badge tone={s.nada}>{s.label}</Badge> : <Badge>{p.status}</Badge>}
+                    {aktif ? <Badge tone={s.nada}>{labelStatus}</Badge> : <Badge>{p.status}</Badge>}
+                    {aktif && sisa.length > 0 && <p className="text-xs text-slate-500 mt-1">{sisa.join(' · ')}</p>}
                   </div>
 
-                  <div>
-                    <Label>Sumber</Label>
-                    <Badge
-                      titik={false}
-                      tone={p.sumber === 'pengecualian' ? 'kuning' : p.sumber === 'manual' ? 'biru' : 'hijau'}
-                      title={p.alasan ?? undefined}
-                    >
-                      {p.sumber}
-                    </Badge>
-                  </div>
-
-                  <div className="flex items-center justify-between lg:justify-end gap-1 pt-2 lg:pt-0 border-t border-slate-100 lg:border-0">
-                    {aktif && p.kgb_berikutnya ? (
-                      <button
-                        type="button"
-                        onClick={() => setSelesai(p)}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200 hover:bg-emerald-100 transition"
-                      >
-                        <Icon d={IKON.selesai} className="w-4 h-4" /> Selesai
-                      </button>
-                    ) : (
-                      <span />
+                  <div className="flex items-center justify-end gap-2 pt-3 lg:pt-0 border-t border-slate-100 lg:border-0">
+                    {aktif && p.kgb_berikutnya && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setSk(p)}
+                          className="inline-flex items-center gap-1.5 text-sm font-semibold px-3.5 py-2 rounded-xl bg-[var(--st-accent)] text-white shadow-sm hover:bg-[var(--st-accent-hover)] active:bg-[var(--st-accent-active)] transition whitespace-nowrap"
+                        >
+                          <Icon d={IKON.dokumen} className="w-4 h-4" /> Buat SK
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelesai(p)}
+                          className="inline-flex items-center gap-1.5 text-sm font-semibold px-3.5 py-2 rounded-xl bg-white text-emerald-700 ring-1 ring-inset ring-emerald-300 hover:bg-emerald-50 transition whitespace-nowrap"
+                        >
+                          <Icon d={IKON.selesai} className="w-4 h-4" /> Selesai
+                        </button>
+                      </>
                     )}
-                    <span className="flex items-center gap-0.5">
-                      <IconButton d={IKON.ubah} label="Ubah" tone="biru" onClick={() => setForm({ data: p })} />
-                      <IconButton d={IKON.hapus} label="Hapus" tone="merah" onClick={() => setHapus(p)} />
-                    </span>
+                    <MenuBaris onUbah={() => setForm({ data: p })} onHapus={() => setHapus(p)} />
                   </div>
                 </li>
               );
@@ -636,8 +656,8 @@ function DaftarPegawai() {
           )}
         </div>
       ) : (
-        <div className="bg-white rounded-2xl ring-1 ring-slate-200/80 shadow-sm shadow-slate-900/[0.03] overflow-hidden">
-          <div className={`hidden lg:grid ${GRID_SELESAI} gap-4 px-5 py-3 bg-slate-50/80 border-b border-slate-100 text-xs font-semibold text-slate-500`}>
+        <div className="bg-white rounded-2xl ring-1 ring-slate-200/80 shadow-sm shadow-slate-900/[0.03]">
+          <div className={`hidden lg:grid ${GRID_SELESAI} gap-4 px-5 py-3 bg-slate-50/80 border-b border-slate-100 rounded-t-2xl text-xs font-semibold text-slate-500`}>
             <span>Pegawai</span>
             <span>KGB yang diselesaikan</span>
             <span>Ditandai selesai pada</span>
@@ -722,6 +742,19 @@ function DaftarPegawai() {
             onClose={() => setForm(null)}
             onSaved={() => {
               setForm(null);
+              muatUlang();
+            }}
+          />
+        </Modal>
+      )}
+
+      {sk && sk.kgb_berikutnya && (
+        <Modal title="Buat SK KGB" wide onClose={() => setSk(null)}>
+          <BuatSK
+            pegawai={sk}
+            onClose={() => setSk(null)}
+            onSaved={() => {
+              setSk(null);
               muatUlang();
             }}
           />
