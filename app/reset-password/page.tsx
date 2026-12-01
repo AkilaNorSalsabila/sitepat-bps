@@ -51,6 +51,14 @@ export default function ResetPasswordPage() {
       return;
     }
 
+    // Catat password baru (terenkripsi di server) supaya admin bisa melihatnya. Gagal = diabaikan.
+    const { data: sesi } = await supabase.auth.getSession();
+    await fetch("/api/akun/sandi", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${sesi.session?.access_token ?? ""}` },
+      body: JSON.stringify({ password }),
+    }).catch(() => {});
+
     setPesan("Password berhasil diubah. Mengalihkan ke halaman login...");
     setTimeout(() => router.push("/login"), 2000);
   }
