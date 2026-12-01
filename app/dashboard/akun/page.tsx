@@ -2,12 +2,32 @@
 
 import React, { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import { Badge, Modal, btnGhost, btnPrimary } from '@/components/ui';
+import { Badge, ConfirmDialog, Modal, btnGhost, btnPrimary } from '@/components/ui';
 import PasswordInput from '@/components/PasswordInput';
 
 type Akun = { id: string; full_name: string; username: string; email: string; status: string; created_at: string };
 
 const nada = { pending: 'kuning', approved: 'hijau', rejected: 'merah', nonaktif: 'abu' } as const;
+const urutanStatus: Record<string, number> = { pending: 0, approved: 1, nonaktif: 2, rejected: 3 };
+const tombol = 'inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-sm font-semibold rounded-lg border transition';
+const btnKecil = `${tombol} border-slate-200 bg-white text-slate-700 hover:bg-slate-50`;
+const btnBiru = `${tombol} border-transparent bg-[var(--st-accent)] text-white hover:bg-[var(--st-accent-hover)]`;
+const btnBahaya = `${tombol} border-red-200 bg-white text-red-600 hover:bg-red-50`;
+
+function IkonMata({ tutup }: { tutup: boolean }) {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor" className="w-4 h-4" aria-hidden="true">
+      {tutup ? (
+        <path strokeLinecap="round" strokeLinejoin="round" d="M3.98 8.223A10.477 10.477 0 0 0 1.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.451 10.451 0 0 1 12 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 0 1-4.293 5.774M6.228 6.228 3 3m3.228 3.228 3.65 3.65m7.894 7.894L21 21m-3.228-3.228-3.65-3.65m0 0a3 3 0 1 0-4.243-4.243m4.242 4.242L9.88 9.88" />
+      ) : (
+        <>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M2.036 12c1.274 4.057 5.065 7 9.542 7 4.477 0 8.268-2.943 9.542-7-1.274-4.057-5.064-7-9.542-7-4.477 0-8.268 2.943-9.542 7Z" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+        </>
+      )}
+    </svg>
+  );
+}
 
 export default function AkunPage() {
   const [rows, setRows] = useState<Akun[]>([]);
@@ -21,6 +41,9 @@ export default function AkunPage() {
   const [berhasil, setBerhasil] = useState('');
   // id akun -> password tercatat (string), '' kalau belum ada catatan. Tidak ada di sini = disembunyikan.
   const [terlihat, setTerlihat] = useState<Record<string, string>>({});
+  const [hapus, setHapus] = useState<Akun | null>(null);
+  const [menghapus, setMenghapus] = useState(false);
+  const [galatHapus, setGalatHapus] = useState('');
 
   useEffect(() => {
     let batal = false;
@@ -68,6 +91,28 @@ export default function AkunPage() {
     setTerlihat((t) => ({ ...t, [a.id]: j.password ?? '' }));
   };
 
+  const hapusAkun = async () => {
+    if (!hapus) return;
+    setMenghapus(true);
+    setGalatHapus('');
+    try {
+      const { data } = await supabase.auth.getSession();
+      const res = await fetch('/api/akun/hapus', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token ?? ''}` },
+        body: JSON.stringify({ userId: hapus.id }),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error ?? 'Gagal menghapus akun.');
+      setHapus(null);
+      setTick((t) => t + 1);
+    } catch (err) {
+      setGalatHapus(err instanceof Error ? err.message : 'Gagal menghapus akun.');
+    } finally {
+      setMenghapus(false);
+    }
+  };
+
   const tutupGanti = () => {
     setGanti(null);
     setPwBaru('');
@@ -106,79 +151,84 @@ export default function AkunPage() {
     }
   };
 
-  return (
-    <div className="space-y-4">
-      <h1 className="text-xl font-bold text-slate-900">Akun admin</h1>
-      <p className="text-sm text-slate-500">Akun yang baru mendaftar berstatus pending sampai disetujui di sini.</p>
-      {galat && <p className="text-sm text-red-600">⚠️ {galat}</p>}
+  const daftar = [...rows].sort((x, y) => (urutanStatus[x.status] ?? 9) - (urutanStatus[y.status] ?? 9));
 
-      <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-xl font-bold text-slate-900">Akun admin</h1>
+        <p className="text-sm text-slate-500 mt-1">Akun yang baru mendaftar berstatus pending sampai disetujui di sini.</p>
+      </div>
+
+      {galat && <p className="text-sm text-red-600 bg-red-50 ring-1 ring-inset ring-red-200 rounded-xl px-4 py-3">⚠️ {galat}</p>}
+
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs text-slate-600">
+          <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
             <tr>
-              <th className="text-left p-3">Nama</th>
-              <th className="text-left p-3">Username</th>
-              <th className="text-left p-3">Email</th>
-              <th className="text-left p-3">Password</th>
-              <th className="text-left p-3">Status</th>
-              <th className="p-3" />
+              <th className="text-left px-4 py-3">Akun</th>
+              <th className="text-left px-4 py-3">Password</th>
+              <th className="text-left px-4 py-3">Status</th>
+              <th className="text-left px-4 py-3">Aksi</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((a) => (
-              <tr key={a.id} className="border-t border-slate-100">
-                <td className="p-3">
-                  <p className="font-semibold text-slate-800">{a.full_name}</p>
-                </td>
-                <td className="p-3 text-slate-700 font-mono text-xs">@{a.username}</td>
-                <td className="p-3 text-slate-600">{a.email}</td>
-                <td className="p-3">
-                  <div className="flex items-center gap-2">
-                    {terlihat[a.id] === undefined ? (
-                      <span className="font-mono text-xs text-slate-400 tracking-widest">••••••••</span>
-                    ) : terlihat[a.id] ? (
-                      <span className="font-mono text-xs font-semibold text-slate-800 select-all">{terlihat[a.id]}</span>
-                    ) : (
-                      <span className="text-xs text-slate-400">belum tercatat</span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => lihatPassword(a)}
-                      aria-label={terlihat[a.id] === undefined ? 'Lihat password' : 'Sembunyikan password'}
-                      className="text-slate-400 hover:text-slate-700"
-                    >
-                      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor" className="w-4 h-4">
-                        {terlihat[a.id] === undefined ? (
-                          <>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M2.036 12c1.274 4.057 5.065 7 9.542 7 4.477 0 8.268-2.943 9.542-7-1.274-4.057-5.064-7-9.542-7-4.477 0-8.268 2.943-9.542 7Z" />
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
-                          </>
+            {daftar.map((a) => {
+              const nilai = terlihat[a.id]; // undefined = disembunyikan, '' = belum tercatat
+              const aktif = a.status === 'approved';
+              return (
+                <tr key={a.id} className="border-t border-slate-100 align-top">
+                  <td className="px-4 py-3">
+                    <p className="font-semibold text-slate-900">
+                      {a.full_name}
+                      {a.id === saya && <span className="ml-1.5 text-xs font-medium text-slate-400">(Anda)</span>}
+                    </p>
+                    <p className="text-xs text-slate-500 font-mono">@{a.username}</p>
+                    <p className="text-xs text-slate-500 break-all">{a.email}</p>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-slate-900 break-all">
+                        {nilai === undefined ? (
+                          <span className="text-slate-400 tracking-widest">••••••••</span>
+                        ) : nilai ? (
+                          <b className="select-all">{nilai}</b>
                         ) : (
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M3.98 8.223A10.477 10.477 0 0 0 1.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.451 10.451 0 0 1 12 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 0 1-4.293 5.774M6.228 6.228 3 3m3.228 3.228 3.65 3.65m7.894 7.894L21 21m-3.228-3.228-3.65-3.65m0 0a3 3 0 1 0-4.243-4.243m4.242 4.242L9.88 9.88" />
+                          <span className="font-sans text-xs text-slate-400">belum tercatat</span>
                         )}
-                      </svg>
-                    </button>
-                  </div>
-                </td>
-                <td className="p-3"><Badge tone={nada[a.status as keyof typeof nada] ?? 'abu'}>{a.status}</Badge></td>
-                <td className="p-3 text-right whitespace-nowrap space-x-1.5">
-                  {a.status !== 'approved' && (
-                    <button className={btnGhost} onClick={() => ubah(a.id, 'approved')}>
-                      {a.status === 'pending' ? 'Setujui' : 'Aktifkan'}
-                    </button>
-                  )}
-                  {a.status === 'pending' && (
-                    <button className={btnGhost} onClick={() => ubah(a.id, 'rejected')}>Tolak</button>
-                  )}
-                  {a.status === 'approved' && (
-                    <button className={btnGhost} onClick={() => setGanti(a)}>Atur password</button>
-                  )}
-                  {a.status === 'approved' && a.id !== saya && (
-                    <button className={btnGhost} onClick={() => ubah(a.id, 'nonaktif')}>Nonaktifkan</button>
-                  )}
-                </td>
-              </tr>
-            ))}
+                      </span>
+                      <button type="button" className={btnKecil} onClick={() => lihatPassword(a)}>
+                        <IkonMata tutup={nilai !== undefined} />
+                        {nilai === undefined ? 'Lihat' : 'Tutup'}
+                      </button>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3">
+                    <Badge tone={nada[a.status as keyof typeof nada] ?? 'abu'}>{a.status}</Badge>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex flex-wrap gap-1.5">
+                      {a.status === 'pending' && (
+                        <>
+                          <button className={btnBiru} onClick={() => ubah(a.id, 'approved')}>Setujui</button>
+                          <button className={btnBahaya} onClick={() => ubah(a.id, 'rejected')}>Tolak</button>
+                        </>
+                      )}
+                      {aktif && <button className={btnKecil} onClick={() => setGanti(a)}>Atur password</button>}
+                      {aktif && a.id !== saya && (
+                        <button className={btnBahaya} onClick={() => ubah(a.id, 'nonaktif')}>Nonaktifkan</button>
+                      )}
+                      {(a.status === 'nonaktif' || a.status === 'rejected') && (
+                        <>
+                          <button className={btnKecil} onClick={() => ubah(a.id, 'approved')}>Aktifkan</button>
+                          <button className={btnBahaya} onClick={() => { setGalatHapus(''); setHapus(a); }}>Hapus akun</button>
+                        </>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -217,6 +267,23 @@ export default function AkunPage() {
             </form>
           )}
         </Modal>
+      )}
+
+      {hapus && (
+        <ConfirmDialog
+          judul="Hapus akun ini?"
+          pesan={
+            <>
+              Akun <b>{hapus.full_name}</b> (@{hapus.username}) akan dihapus permanen dan tidak bisa dikembalikan. Orangnya harus mendaftar ulang kalau ingin masuk lagi.
+            </>
+          }
+          labelYa="Ya, hapus"
+          bahaya
+          sedang={menghapus}
+          galat={galatHapus}
+          onYa={hapusAkun}
+          onBatal={() => setHapus(null)}
+        />
       )}
     </div>
   );
