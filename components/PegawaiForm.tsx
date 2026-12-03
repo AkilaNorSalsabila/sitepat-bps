@@ -131,7 +131,7 @@ export default function PegawaiForm({
         <input id="tanggal" type="date" className={inputClass} value={tanggal} onChange={(e) => setTanggal(e.target.value)} disabled={sedang} />
         {iso && (
           <p className="text-xs text-slate-500">
-            Mulai diurus: <b>{formatTanggal(mulaiPengurusan(iso))}</b> (1 bulan sebelum KGB)
+            Mulai diurus: <b>{formatTanggal(mulaiPengurusan(iso))}</b> (1,5 bulan sebelum KGB)
           </p>
         )}
         {usulan && (

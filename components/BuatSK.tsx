@@ -2,12 +2,13 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import { Pegawai, formatTanggal, formatBulan } from '@/lib/kgb';
+import { Pegawai, dalamMasaPengurusan, formatTanggal, formatBulan, mulaiPengurusan } from '@/lib/kgb';
 import {
   FormSk, KEPALA_BAWAAN, Kepala, Rancangan, SkKgb, angka, mkBaru, mkBaruBulan, mkBulan, mkLama, nomorLengkap,
-  cetakSk, rancangSk, rupiah, siapkanTtd, susunPangkatJabatan, titikRibuan, unduhSk,
+  rancangSk, rupiah, siapkanTtd, susunPangkatJabatan, titikRibuan, unduhSk,
 } from '@/lib/sk';
 import { btnGhost, btnPrimary } from '@/components/ui';
+import { catatLog } from '@/lib/log';
 
 const input =
   'w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--st-sky)] focus:border-transparent transition';
@@ -49,7 +50,7 @@ export default function BuatSK({
   const [rancangan, setRancangan] = useState<Rancangan | null>(null);
   const [f, setF] = useState<FormSk | null>(null);
   const [kunciLama, setKunciLama] = useState(true); // data lama otomatis: terkunci sampai tombol Ubah ditekan
-  const [simpan, setSimpan] = useState<null | 'unduh' | 'cetak'>(null);
+  const [simpan, setSimpan] = useState(false);
   const [perbaruiJabatan, setPerbaruiJabatan] = useState(true);
   const [kepalaTersimpan, setKepalaTersimpan] = useState<Kepala>(KEPALA_BAWAAN);
   const [jadikanBawaan, setJadikanBawaan] = useState(true);
@@ -138,12 +139,15 @@ export default function BuatSK({
     return null;
   }
 
-  async function simpanLalu(mode: 'unduh' | 'cetak') {
+  async function simpanLalu() {
     if (!f || !hitung) return;
     const pesan = periksa();
     if (pesan) return setGalat(pesan);
+    if (!dalamMasaPengurusan(tmt)) {
+      return setGalat(`Belum waktunya membuat SK. Aktif mulai ${formatTanggal(mulaiPengurusan(tmt))}.`);
+    }
     setGalat(null);
-    setSimpan(mode);
+    setSimpan(true);
     try {
       const { error } = await supabase.from('sk_kgb').upsert(
         {
@@ -185,6 +189,13 @@ export default function BuatSK({
         if (e2) throw new Error(`SK tersimpan, tetapi jabatan pegawai gagal diperbarui: ${e2.message}`);
       }
 
+      await catatLog({
+        aksi: 'buat_sk',
+        pegawai,
+        tanggalKgb: tmt,
+        keterangan: `${rancangan.sudahAda ? 'SK diperbarui' : 'SK baru'} nomor ${hitung.nomor}, unduh .docx`,
+      });
+
       const isi = {
         nomor: hitung.nomor,
         tanggalSurat: f.tanggalSurat,
@@ -203,24 +214,12 @@ export default function BuatSK({
         kepalaNip: f.kepalaNip.replace(/\s/g, ''),
         ttd: pakaiTtd && ttdAktif ? ttd : null,
       };
-      let catatan: string | null = null;
-      if (mode === 'cetak') {
-        try {
-          await cetakSk(isi);
-        } catch {
-          // Cetak langsung gagal: SK sudah tersimpan, jadi unduh saja agar bisa dicetak dari Word
-          await unduhSk(isi);
-          catatan = 'Cetak langsung gagal, jadi file Word diunduh. Buka file itu lalu cetak dari Word (Ctrl+P).';
-        }
-      } else {
-        await unduhSk(isi);
-      }
-      if (catatan) window.alert(catatan);
+      await unduhSk(isi);
       onSaved();
     } catch (e) {
       setGalat(e instanceof Error ? e.message : 'Terjadi kesalahan.');
     } finally {
-      setSimpan(null);
+      setSimpan(false);
     }
   }
 
@@ -398,7 +397,7 @@ export default function BuatSK({
           />
           <label className={`flex items-center gap-2 text-xs ${ttdAktif ? 'text-slate-700' : 'text-slate-400'}`}>
             <input type="checkbox" checked={pakaiTtd && ttdAktif} disabled={!ttdAktif} onChange={(e) => setPakaiTtd(e.target.checked)} />
-            Bubuhkan tanda tangan digital pada SK ini (unduh dan cetak)
+            Bubuhkan tanda tangan digital pada SK ini (file .docx)
           </label>
           <p className="text-[11px] text-slate-400">
             Ini gambar tanda tangan, bukan tanda tangan elektronik tersertifikasi. Pastikan kantor menerimanya. Latar putih gambar dihapus otomatis.
@@ -419,14 +418,11 @@ export default function BuatSK({
 
       <p className="text-[11px] text-slate-400 text-right -mb-3">Tanpa tanda tangan digital, kolomnya kosong untuk tanda tangan basah.</p>
       <div className="flex flex-wrap justify-end gap-2 pt-1">
-        <button type="button" className={btnGhost} onClick={onClose} disabled={!!simpan}>
+        <button type="button" className={btnGhost} onClick={onClose} disabled={simpan}>
           Batal
         </button>
-        <button type="button" className={btnGhost} onClick={() => simpanLalu('unduh')} disabled={!!simpan}>
-          {simpan === 'unduh' ? 'Menyimpan...' : 'Simpan & unduh (.docx)'}
-        </button>
-        <button type="button" className={btnPrimary} onClick={() => simpanLalu('cetak')} disabled={!!simpan}>
-          {simpan === 'cetak' ? 'Menyiapkan...' : 'Simpan & cetak'}
+        <button type="button" className={btnPrimary} onClick={simpanLalu} disabled={simpan}>
+          {simpan ? 'Menyimpan...' : 'Simpan & unduh (.docx)'}
         </button>
       </div>
     </div>

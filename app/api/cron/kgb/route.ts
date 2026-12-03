@@ -3,7 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getAdminFromRequest } from '@/lib/server-auth';
 import { kirimPush } from '@/lib/push';
 import { emailSiap, esc, kirimEmail } from '@/lib/mailer';
-import { dalamMasaPengurusan, formatTanggal, hariIniWIB, selisihHari } from '@/lib/kgb';
+import { dalamMasaPengurusan, formatTanggal, hariIniWIB, kurangiBulan, selisihHari } from '@/lib/kgb';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -11,6 +11,9 @@ export const dynamic = 'force-dynamic';
 // Pengingat aktif mulai 1,5 bulan sebelum KGB (lihat mulaiPengurusan di lib/kgb.ts), dikirim pada jam-jam JADWAL_JAM (WIB) setiap hari,
 // sampai admin menekan "Tandai selesai" (jadwal pindah 2 tahun ke depan, pengingat berhenti).
 const JADWAL_JAM = [8, 11, 15];
+
+// Log aktivitas (tabel log_aktivitas) otomatis dihapus setelah 2 bulan supaya database tidak penuh.
+const LOG_SIMPAN_BULAN = 2;
 
 type Item = {
   pegawai_id: string;
@@ -64,6 +67,15 @@ export async function GET(req: Request) {
   const slotKey = slotJam === undefined ? null : `${hariIni}|${pad(slotJam)}`;
   const slotEmail = `${hariIni}|email`;
 
+  // Bersihkan log yang sudah lewat 2 bulan. Tidak dijalankan saat simulasi. Gagal membersihkan tidak menghentikan pengingat.
+  let logDihapus = 0;
+  if (!simulasi) {
+    const batas = `${kurangiBulan(hariIni, LOG_SIMPAN_BULAN)}T00:00:00+07:00`;
+    const { data: terhapus, error: eLog } = await supabaseAdmin.from('log_aktivitas').delete().lt('created_at', batas).select('id');
+    if (eLog) console.warn('Pembersihan log aktivitas gagal:', eLog.message);
+    else logDihapus = terhapus?.length ?? 0;
+  }
+
   const { data: pegawai, error } = await supabaseAdmin
     .from('pegawai')
     .select('id, nama, nip, jabatan, golongan, kgb_berikutnya')
@@ -94,7 +106,7 @@ export async function GET(req: Request) {
   const antrean = daftar.filter((i) => !sudahPush.has(`${i.pegawai_id}|${i.kgb}`));
   const antreanEmail = emailSiap() ? daftar.filter((i) => !sudahEmail.has(`${i.pegawai_id}|${i.kgb}`)) : [];
 
-  const dasar = { simulasi, hariIni, berikutnya: infoBerikutnya(jam), daftar, antrean };
+  const dasar = { simulasi, hariIni, logDihapus, berikutnya: infoBerikutnya(jam), daftar, antrean };
 
   if (simulasi) return NextResponse.json({ ...dasar, terkirim: 0 });
   if (!slotKey) return NextResponse.json({ ...dasar, antrean: [], terkirim: 0, catatan: ['Belum jam pengingat (mulai 08.00 WIB)'] });

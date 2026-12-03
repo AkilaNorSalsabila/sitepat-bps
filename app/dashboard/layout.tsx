@@ -14,6 +14,7 @@ const NAV = [
   { href: '/dashboard/pegawai', label: 'Data pegawai', ikon: IKON.pegawai },
   { href: '/dashboard/kalender', label: 'Kalender', ikon: IKON.kalender },
   { href: '/dashboard/notifikasi', label: 'Notifikasi', ikon: IKON.notifikasi },
+  { href: '/dashboard/log', label: 'Log aktivitas', ikon: IKON.log },
   { href: '/dashboard/akun', label: 'Akun admin', ikon: IKON.akun },
 ];
 

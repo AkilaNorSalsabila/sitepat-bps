@@ -8,6 +8,7 @@ import { Avatar, Badge, ConfirmDialog, IKON, Icon, IconButton, Modal, btnGhost, 
 import PegawaiForm from '@/components/PegawaiForm';
 import ImportExcel from '@/components/ImportExcel';
 import BuatSK from '@/components/BuatSK';
+import { catatLog } from '@/lib/log';
 
 type Riwayat = { id: number; pegawai_id: string; tanggal_kgb: string; diproses_at: string };
 type FilterStatus = 'semua' | 'segera' | 'aman';
@@ -343,10 +344,22 @@ function DaftarPegawai() {
 
   const jalankanSelesai = async () => {
     if (!selesai) return;
+    if (!dalamMasaPengurusan(selesai.kgb_berikutnya)) {
+      return setGalatDialog(`Belum waktunya. Tombol Selesai aktif mulai ${formatTanggal(mulaiPengurusan(selesai.kgb_berikutnya!))}.`);
+    }
     setProses(true);
     const { error } = await supabase.rpc('tandai_kgb_selesai', { p_id: selesai.id });
+    if (error) {
+      setProses(false);
+      return setGalatDialog(error.message);
+    }
+    await catatLog({
+      aksi: 'selesai',
+      pegawai: selesai,
+      tanggalKgb: selesai.kgb_berikutnya,
+      keterangan: `Jadwal berikutnya ${formatTanggal(tambahTahun(selesai.kgb_berikutnya!, 2))}`,
+    });
     setProses(false);
-    if (error) return setGalatDialog(error.message);
     tutupDialog();
     muatUlang();
   };
@@ -580,6 +593,10 @@ function DaftarPegawai() {
               const s = statusKgb(p.kgb_berikutnya);
               const [labelStatus, ...sisa] = s.label.split(' · ');
               const aktif = p.status === 'aktif';
+              const siap = aktif && dalamMasaPengurusan(p.kgb_berikutnya);
+              const infoBelumAktif = p.kgb_berikutnya
+                ? `Belum waktunya. Aktif mulai ${formatTanggal(mulaiPengurusan(p.kgb_berikutnya))} (1,5 bulan sebelum KGB).`
+                : undefined;
               return (
                 <li
                   key={p.id}
@@ -620,17 +637,22 @@ function DaftarPegawai() {
                   <div className="flex items-center justify-end gap-2 pt-3 lg:pt-0 border-t border-slate-100 lg:border-0">
                     {aktif && p.kgb_berikutnya && (
                       <>
+                        {/* Aktif hanya setelah masuk masa pengurusan (1,5 bulan sebelum KGB) */}
                         <button
                           type="button"
+                          disabled={!siap}
+                          title={siap ? undefined : infoBelumAktif}
                           onClick={() => setSk(p)}
-                          className="inline-flex items-center gap-1.5 text-sm font-semibold px-3.5 py-2 rounded-xl bg-[var(--st-accent)] text-white shadow-sm hover:bg-[var(--st-accent-hover)] active:bg-[var(--st-accent-active)] transition whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 text-sm font-semibold px-3.5 py-2 rounded-xl bg-[var(--st-accent)] text-white shadow-sm hover:bg-[var(--st-accent-hover)] active:bg-[var(--st-accent-active)] transition whitespace-nowrap disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none disabled:cursor-not-allowed"
                         >
                           <Icon d={IKON.dokumen} className="w-4 h-4" /> Buat SK
                         </button>
                         <button
                           type="button"
+                          disabled={!siap}
+                          title={siap ? undefined : infoBelumAktif}
                           onClick={() => setSelesai(p)}
-                          className="inline-flex items-center gap-1.5 text-sm font-semibold px-3.5 py-2 rounded-xl bg-white text-emerald-700 ring-1 ring-inset ring-emerald-300 hover:bg-emerald-50 transition whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 text-sm font-semibold px-3.5 py-2 rounded-xl bg-white text-emerald-700 ring-1 ring-inset ring-emerald-300 hover:bg-emerald-50 transition whitespace-nowrap disabled:bg-slate-100 disabled:text-slate-400 disabled:ring-slate-200 disabled:cursor-not-allowed disabled:hover:bg-slate-100"
                         >
                           <Icon d={IKON.selesai} className="w-4 h-4" /> Selesai
                         </button>
