@@ -193,7 +193,7 @@ export default function BuatSK({
         aksi: 'buat_sk',
         pegawai,
         tanggalKgb: tmt,
-        keterangan: `${rancangan.sudahAda ? 'SK diperbarui' : 'SK baru'} nomor ${hitung.nomor}, unduh .docx`,
+        keterangan: `${rancangan?.sudahAda ? 'SK diperbarui' : 'SK baru'} nomor ${hitung.nomor}, unduh .docx`,
       });
 
       const isi = {
