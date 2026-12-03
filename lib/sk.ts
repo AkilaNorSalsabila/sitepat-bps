@@ -240,7 +240,9 @@ export type TtdGambar = { dataUrl: string; lebar: number; tinggi: number }; // l
 const EMU_INCI = 914400;
 // Kolom tanda tangan di template: mulai 5940 twips dari margin kiri, lebar 3518 twips. Pusatnya 7699 twips.
 const PUSAT_TTD_EMU = 7699 * 635;
-const KOTAK_TTD = { lebar: 1.6 * EMU_INCI, tinggi: 0.6 * EMU_INCI }; // gambar dimuat di kotak ini, rasio dijaga
+// Ruang kosong antara "Kepala BPS Kota Mojokerto," dan nama hanya sekitar 9 mm, jadi gambar dibatasi setinggi 10,2 mm (0,4 inci)
+// supaya tidak menimpa nama dan garis bawahnya. Rasio gambar dijaga.
+const KOTAK_TTD = { lebar: 1.9 * EMU_INCI, tinggi: 0.4 * EMU_INCI };
 
 export function drawingTtd(g: Pick<TtdGambar, 'lebar' | 'tinggi'>, rid: string): string {
   const skala = Math.min(KOTAK_TTD.lebar / g.lebar, KOTAK_TTD.tinggi / g.tinggi);
@@ -395,44 +397,4 @@ export async function unduhSk(s: IsiSurat) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-}
-
-// Cetak langsung: tampilkan SK di bingkai tersembunyi lalu buka dialog cetak browser.
-// Tanpa gambar tanda tangan, kolomnya kosong untuk tanda tangan basah.
-export async function cetakSk(s: IsiSurat) {
-  const blob = await isiTemplateSk(s, s.ttd);
-  const { renderAsync } = await import('docx-preview');
-
-  const bingkai = document.createElement('iframe');
-  bingkai.setAttribute('aria-hidden', 'true');
-  bingkai.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
-  document.body.appendChild(bingkai);
-  const doc = bingkai.contentDocument;
-  const jendela = bingkai.contentWindow;
-  if (!doc || !jendela) {
-    bingkai.remove();
-    throw new Error('Browser tidak bisa membuka dialog cetak.');
-  }
-  doc.open();
-  doc.write(
-    '<!doctype html><html><head><meta charset="utf-8"><title>SK KGB</title><style>' +
-      '@page{size:A4;margin:0}html,body{margin:0;padding:0;background:#fff}' +
-      '.docx-wrapper{background:#fff!important;padding:0!important}' +
-      '.docx-wrapper>section.docx{box-shadow:none!important;margin:0!important}' +
-      '</style></head><body><div id="isi"></div></body></html>'
-  );
-  doc.close();
-
-  try {
-    await renderAsync(blob, doc.getElementById('isi') as HTMLElement, undefined, {
-      inWrapper: true,
-      breakPages: true,
-      useBase64URL: true,
-    });
-    await new Promise((r) => setTimeout(r, 400)); // beri waktu gambar kop selesai dimuat
-    jendela.focus();
-    jendela.print();
-  } finally {
-    setTimeout(() => bingkai.remove(), 60000);
-  }
 }

@@ -7,6 +7,7 @@ import {
   FormSk, KEPALA_BAWAAN, Kepala, Rancangan, SkKgb, angka, mkBaru, mkBaruBulan, mkBulan, mkLama, nomorLengkap,
   rancangSk, rupiah, siapkanTtd, susunPangkatJabatan, titikRibuan, unduhSk,
 } from '@/lib/sk';
+import { cetakSk } from '@/lib/sk-cetak';
 import { btnGhost, btnPrimary } from '@/components/ui';
 import { catatLog } from '@/lib/log';
 
@@ -51,6 +52,7 @@ export default function BuatSK({
   const [f, setF] = useState<FormSk | null>(null);
   const [kunciLama, setKunciLama] = useState(true); // data lama otomatis: terkunci sampai tombol Ubah ditekan
   const [simpan, setSimpan] = useState(false);
+  const [mode, setMode] = useState<'unduh' | 'cetak'>('unduh'); // tombol yang sedang berjalan
   const [perbaruiJabatan, setPerbaruiJabatan] = useState(true);
   const [kepalaTersimpan, setKepalaTersimpan] = useState<Kepala>(KEPALA_BAWAAN);
   const [jadikanBawaan, setJadikanBawaan] = useState(true);
@@ -139,7 +141,7 @@ export default function BuatSK({
     return null;
   }
 
-  async function simpanLalu() {
+  async function simpanLalu(aksi: 'unduh' | 'cetak') {
     if (!f || !hitung) return;
     const pesan = periksa();
     if (pesan) return setGalat(pesan);
@@ -147,6 +149,7 @@ export default function BuatSK({
       return setGalat(`Belum waktunya membuat SK. Aktif mulai ${formatTanggal(mulaiPengurusan(tmt))}.`);
     }
     setGalat(null);
+    setMode(aksi);
     setSimpan(true);
     try {
       const { error } = await supabase.from('sk_kgb').upsert(
@@ -193,7 +196,7 @@ export default function BuatSK({
         aksi: 'buat_sk',
         pegawai,
         tanggalKgb: tmt,
-        keterangan: `${rancangan?.sudahAda ? 'SK diperbarui' : 'SK baru'} nomor ${hitung.nomor}, unduh .docx`,
+        keterangan: `${rancangan?.sudahAda ? 'SK diperbarui' : 'SK baru'} nomor ${hitung.nomor}, ${aksi === 'cetak' ? 'cetak' : 'unduh .docx'}`,
       });
 
       const isi = {
@@ -214,7 +217,8 @@ export default function BuatSK({
         kepalaNip: f.kepalaNip.replace(/\s/g, ''),
         ttd: pakaiTtd && ttdAktif ? ttd : null,
       };
-      await unduhSk(isi);
+      if (aksi === 'cetak') await cetakSk(isi);
+      else await unduhSk(isi);
       onSaved();
     } catch (e) {
       setGalat(e instanceof Error ? e.message : 'Terjadi kesalahan.');
@@ -244,7 +248,7 @@ export default function BuatSK({
 
       {rancangan.sudahAda && (
         <p className="text-xs text-sky-800 bg-sky-50 ring-1 ring-inset ring-sky-200 rounded-xl px-4 py-3">
-          SK untuk KGB ini sudah pernah dibuat. Datanya dimuat kembali, silakan ubah lalu unduh ulang.
+          SK untuk KGB ini sudah pernah dibuat. Datanya dimuat kembali, silakan ubah lalu unduh atau cetak ulang.
         </p>
       )}
 
@@ -397,7 +401,7 @@ export default function BuatSK({
           />
           <label className={`flex items-center gap-2 text-xs ${ttdAktif ? 'text-slate-700' : 'text-slate-400'}`}>
             <input type="checkbox" checked={pakaiTtd && ttdAktif} disabled={!ttdAktif} onChange={(e) => setPakaiTtd(e.target.checked)} />
-            Bubuhkan tanda tangan digital pada SK ini (file .docx)
+            Bubuhkan tanda tangan digital pada SK ini (file .docx dan cetakan)
           </label>
           <p className="text-[11px] text-slate-400">
             Ini gambar tanda tangan, bukan tanda tangan elektronik tersertifikasi. Pastikan kantor menerimanya. Latar putih gambar dihapus otomatis.
@@ -409,20 +413,20 @@ export default function BuatSK({
             Jadikan bawaan untuk SK berikutnya (nama, NIP, dan gambar tanda tangan)
           </label>
         )}
-        <p className="text-[11px] text-slate-400">
-          Tulisan jabatan ("Kepala BPS Kota Mojokerto") di template tidak berubah. Untuk Plt. atau perubahan jabatan, edit template Word-nya.
-        </p>
+    
       </Bagian>
 
       {galat && <p className="text-sm text-red-700 bg-red-50 ring-1 ring-inset ring-red-200 rounded-xl px-4 py-3">{galat}</p>}
 
-      <p className="text-[11px] text-slate-400 text-right -mb-3">Tanpa tanda tangan digital, kolomnya kosong untuk tanda tangan basah.</p>
       <div className="flex flex-wrap justify-end gap-2 pt-1">
         <button type="button" className={btnGhost} onClick={onClose} disabled={simpan}>
           Batal
         </button>
-        <button type="button" className={btnPrimary} onClick={simpanLalu} disabled={simpan}>
-          {simpan ? 'Menyimpan...' : 'Simpan & unduh (.docx)'}
+        <button type="button" className={btnGhost} onClick={() => simpanLalu('cetak')} disabled={simpan}>
+          {simpan && mode === 'cetak' ? 'Menyiapkan cetakan...' : 'Simpan & cetak'}
+        </button>
+        <button type="button" className={btnPrimary} onClick={() => simpanLalu('unduh')} disabled={simpan}>
+          {simpan && mode === 'unduh' ? 'Menyimpan...' : 'Simpan & unduh (.docx)'}
         </button>
       </div>
     </div>
