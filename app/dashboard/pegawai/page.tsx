@@ -9,12 +9,14 @@ import PegawaiForm from '@/components/PegawaiForm';
 import ImportExcel from '@/components/ImportExcel';
 import BuatSK from '@/components/BuatSK';
 import { catatLog } from '@/lib/log';
+import { IsiSurat, SkKgb } from '@/lib/sk';
+import { cetakSk, htmlSurat } from '@/lib/sk-cetak';
 
 type Riwayat = { id: number; pegawai_id: string; tanggal_kgb: string; diproses_at: string };
 type FilterStatus = 'semua' | 'segera' | 'aman';
 
 const GRID_JADWAL = 'lg:grid-cols-[minmax(0,2.4fr)_minmax(0,1.4fr)_minmax(0,1.4fr)_244px]';
-const GRID_SELESAI = 'lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_minmax(0,1.3fr)_minmax(0,1.3fr)]';
+const GRID_SELESAI = 'lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,1.6fr)]';
 const PILIHAN_HALAMAN = [10, 20, 50];
 
 const AKSEN: Record<string, string> = {
@@ -283,6 +285,10 @@ function DaftarPegawai() {
   const sp = useSearchParams();
   const [rows, setRows] = useState<Pegawai[]>([]);
   const [riwayat, setRiwayat] = useState<Riwayat[]>([]);
+  const [daftarSk, setDaftarSk] = useState<SkKgb[]>([]);
+  const [skJalan, setSkJalan] = useState<string | null>(null); // id riwayat yang sedang dicetak
+  const [galatSk, setGalatSk] = useState('');
+  const [pratinjau, setPratinjau] = useState<{ isi: IsiSurat; riwayat: Riwayat } | null>(null);
   const [memuat, setMemuat] = useState(true);
   const [galat, setGalat] = useState('');
   const [galatRiwayat, setGalatRiwayat] = useState('');
@@ -308,11 +314,13 @@ function DaftarPegawai() {
   useEffect(() => {
     let batal = false;
     const muat = async () => {
-      const [pg, rw] = await Promise.all([
+      const [pg, rw, skRes] = await Promise.all([
         supabase.from('pegawai').select('*').order('kgb_berikutnya', { ascending: true, nullsFirst: false }),
         supabase.from('kgb_riwayat').select('id, pegawai_id, tanggal_kgb, diproses_at').order('diproses_at', { ascending: false }),
+        supabase.from('sk_kgb').select('*'),
       ]);
       if (batal) return;
+      if (!skRes.error) setDaftarSk(skRes.data as SkKgb[]);
       if (pg.error) setGalat(pg.error.message);
       else {
         setGalat('');
@@ -340,6 +348,54 @@ function DaftarPegawai() {
     setSelesai(null);
     setHapus(null);
     setGalatDialog('');
+  };
+
+  // SK terakhir untuk tiap KGB (tabel sk_kgb menyimpan satu baris per pegawai + TMT)
+  const petaSk = new Map(daftarSk.map((k) => [`${k.pegawai_id}|${k.tmt_baru.slice(0, 10)}`, k]));
+
+  const susunIsi = (r: Riwayat): IsiSurat | null => {
+    const k = petaSk.get(`${r.pegawai_id}|${r.tanggal_kgb.slice(0, 10)}`);
+    const peg = rows.find((x) => x.id === r.pegawai_id);
+    if (!k || !peg || !k.skp_tanggal || !k.skp_tmt) return null;
+    return {
+      nomor: k.nomor_sk,
+      tanggalSurat: k.tanggal_surat,
+      tmt: k.tmt_baru.slice(0, 10),
+      pegawai: peg,
+      pangkatJabatan: k.pangkat_jabatan,
+      golongan: k.golongan ?? '',
+      gajiLama: k.gaji_lama,
+      gajiBaru: k.gaji_baru,
+      mkLamaBulan: k.mk_lama_bulan,
+      mkBaruBulan: k.mk_baru_bulan,
+      skpTanggal: k.skp_tanggal,
+      skpNomor: k.skp_nomor ?? '',
+      skpTmt: k.skp_tmt,
+      kepalaNama: k.kepala_nama ?? '',
+      kepalaNip: k.kepala_nip ?? '',
+      ttd: null, // tanda tangan digital tidak disimpan per SK, jadi kolomnya kosong untuk tanda tangan basah
+    };
+  };
+
+  const cetakDariRiwayat = async (r: Riwayat) => {
+    const isi = susunIsi(r);
+    const peg = rows.find((x) => x.id === r.pegawai_id);
+    if (!isi || !peg) return;
+    setSkJalan(`${r.id}`);
+    setGalatSk('');
+    try {
+      await cetakSk(isi);
+      await catatLog({
+        aksi: 'buat_sk',
+        pegawai: peg,
+        tanggalKgb: r.tanggal_kgb,
+        keterangan: `SK nomor ${isi.nomor} dicetak dari tab Sudah selesai`,
+      });
+    } catch (e) {
+      setGalatSk(e instanceof Error ? e.message : 'SK tidak bisa dibuka.');
+    } finally {
+      setSkJalan(null);
+    }
   };
 
   const jalankanSelesai = async () => {
@@ -684,7 +740,12 @@ function DaftarPegawai() {
             <span>KGB yang diselesaikan</span>
             <span>Ditandai selesai pada</span>
             <span>Jadwal berikutnya</span>
+            <span>SK</span>
           </div>
+
+          {galatSk && (
+            <p className="m-4 text-sm text-red-700 bg-red-50 ring-1 ring-inset ring-red-200 rounded-xl px-4 py-3">{galatSk}</p>
+          )}
 
           {galatRiwayat && (
             <p className="m-4 text-sm text-red-700 bg-red-50 ring-1 ring-inset ring-red-200 rounded-xl px-4 py-3">
@@ -713,6 +774,8 @@ function DaftarPegawai() {
           <ul className="divide-y divide-slate-100">
             {tampilSelesai.slice(awal, awal + perHalaman).map((r) => {
               const p = petaPegawai.get(r.pegawai_id);
+              const sk_ = petaSk.get(`${r.pegawai_id}|${r.tanggal_kgb.slice(0, 10)}`);
+              const bisaSk = !!p && !!sk_?.skp_tanggal && !!sk_?.skp_tmt;
               return (
                 <li
                   key={r.id}
@@ -738,6 +801,37 @@ function DaftarPegawai() {
                     <Label>Jadwal berikutnya</Label>
                     <p className="text-sm text-slate-700">{p?.kgb_berikutnya ? formatTanggal(p.kgb_berikutnya) : '-'}</p>
                   </div>
+                  <div>
+                    <Label>SK</Label>
+                    {sk_ ? (
+                      <div className="space-y-1.5">
+                        <p className="text-xs text-slate-500 tabular-nums">No. {sk_.nomor_sk}</p>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            disabled={!bisaSk}
+                            onClick={() => {
+                              const isi = susunIsi(r);
+                              if (isi) setPratinjau({ isi, riwayat: r });
+                            }}
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-white text-slate-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            <Icon d={IKON.dokumen} className="w-3.5 h-3.5" /> Lihat
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!bisaSk || skJalan === `${r.id}`}
+                            onClick={() => cetakDariRiwayat(r)}
+                            className="inline-flex items-center text-xs font-semibold px-3 py-1.5 rounded-lg bg-white text-slate-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            {skJalan === `${r.id}` ? 'Memproses…' : 'Cetak'}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-slate-400">SK belum dibuat di sistem</p>
+                    )}
+                  </div>
                 </li>
               );
             })}
@@ -755,6 +849,24 @@ function DaftarPegawai() {
             />
           )}
         </div>
+      )}
+
+      {pratinjau && (
+        <Modal title={`SK KGB ${pratinjau.isi.pegawai.nama}`} onClose={() => setPratinjau(null)} wide>
+          <div className="overflow-auto rounded-lg ring-1 ring-slate-200 bg-slate-100 p-2">
+            <div style={{ width: 794 * 0.85, height: 1119 * 0.85 }} className="mx-auto bg-white shadow">
+              <iframe
+                title="Pratinjau SK"
+                srcDoc={htmlSurat(pratinjau.isi, '/templates/kop-bps.png')}
+                style={{ width: 794, height: 1119, border: 0, transform: 'scale(0.85)', transformOrigin: 'top left' }}
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 mt-4">
+            <button type="button" onClick={() => setPratinjau(null)} className={btnGhost}>Tutup</button>
+            <button type="button" onClick={() => cetakDariRiwayat(pratinjau.riwayat)} className={btnPrimary}>Cetak</button>
+          </div>
+        </Modal>
       )}
 
       {form && (

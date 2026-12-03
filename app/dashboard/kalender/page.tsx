@@ -5,6 +5,8 @@ import { supabase } from '@/lib/supabase';
 import { BULAN, Pegawai, formatTanggal, hariIniWIB, mulaiPengurusan, tambahTahun } from '@/lib/kgb';
 import { Badge, btnGhost } from '@/components/ui';
 
+
+
 const HARI = ['Sn', 'Sl', 'Rb', 'Km', 'Jm', 'Sb', 'Mg']; // minggu mulai Senin
 const pad = (n: number) => String(n).padStart(2, '0');
 const iso = (y: number, m: number, d: number) => `${y}-${pad(m)}-${pad(d)}`;

@@ -59,6 +59,7 @@ const alertStyles = {
   info: 'bg-sky-50 border-sky-200 text-sky-800',
 };
 
+
 export function AuthAlert({
   type,
   children,
